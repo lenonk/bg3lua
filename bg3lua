@@ -356,9 +356,30 @@ def pb_string(field: int, value: str) -> bytes:
     return pb_bytes(field, value.encode("utf-8"))
 
 
-def make_connect(seq: int, version: int) -> bytes:
-    # DebuggerToBackend { seq_no=1; connect { protocol_version=... } }
-    return pb_varint(1, seq) + pb_bytes(3, pb_varint(1, version))
+# bg3le's DbgConnectRequest field for its token; BG3SE ignores it.
+CONNECT_TOKEN_FIELD = 100
+
+
+def debug_token(host: str, port: int):
+    """The token bg3le wrote for this port, or None.  Never sent off the machine."""
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        return None
+    base = os.environ.get("XDG_DATA_HOME", "")
+    if not base.startswith("/"):
+        base = os.path.expanduser("~/.local/share")
+    try:
+        with open(os.path.join(base, "bg3le", f"debug-token-{port}"), encoding="ascii") as f:
+            return f.read().strip() or None
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def make_connect(seq: int, version: int, token=None) -> bytes:
+    # DebuggerToBackend { seq_no=1; connect { protocol_version=..., token=... } }
+    body = pb_varint(1, version)
+    if token:
+        body += pb_string(CONNECT_TOKEN_FIELD, token)
+    return pb_varint(1, seq) + pb_bytes(3, body)
 
 
 def make_evaluate(seq: int, context: int, expression: str, statement: bool) -> bytes:
@@ -677,7 +698,7 @@ class BG3Lua:
     def _connect_once(self, version):
         self._open()
         request_seq = self.seq
-        self._send_packet(make_connect(request_seq, version))
+        self._send_packet(make_connect(request_seq, version, debug_token(self.host, self.port)))
         self.seq += 1
 
         # BG3SE's debugger server is deliberately single-client: accept(),

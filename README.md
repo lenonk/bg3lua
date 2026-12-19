@@ -156,6 +156,13 @@ rather than a graceful FIN — under Wine/Proton a normal close doesn't reliably
 wake BG3SE out of `recv()`, and the slot stays wedged. If you write your own
 client, do the same, and always close in a `finally`.
 
+**`bg3le: this debugger needs the token in ...`**
+bg3le (the native Linux extender) only answers a client that sends the token
+it writes to `~/.local/share/bg3le/debug-token-<port>` at each start. bg3lua
+reads that file and sends the token when `--host` is a loopback address; this
+message means the file was missing or stale, or the client is an older bg3lua.
+BG3SE on Windows ignores the token.
+
 **`no reply from BG3SE after 30s; the Lua context is probably not loaded`**
 You're at the main menu. BG3SE accepts the connection and completes the
 handshake, but silently never answers evaluate requests until a save is
